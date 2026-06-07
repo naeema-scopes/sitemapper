@@ -2,6 +2,8 @@
 
 A full-stack web crawler with an interactive relational graph dashboard for visualizing website structure and analyzing SEO performance.
 
+*This is a portfolio project built to demonstrate fullstack engineering skills across Python, React, async task processing, data visualization, and API design.*
+
 ## About
 
 This project demonstrates skills in web crawling, data extraction, and relational graph visualization that I developed throughout my career. It is an entirely independent implementation with no proprietary code.
