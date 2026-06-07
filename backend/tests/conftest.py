@@ -1,4 +1,3 @@
-import asyncio
 import os
 
 import pytest
@@ -14,6 +13,7 @@ os.environ["SYNC_DATABASE_URL"] = "sqlite:///test.db"
 os.environ["REDIS_URL"] = "redis://localhost:6379/0"
 os.environ["JWT_SECRET"] = "test-secret-key"
 
+import bcrypt
 from httpx import ASGITransport, AsyncClient
 
 from app.database import Base, get_db
@@ -77,11 +77,10 @@ async def client(db_session):
 
 @pytest_asyncio.fixture
 async def test_user(db_session):
-    from passlib.hash import bcrypt
-
+    pw_hash = bcrypt.hashpw(b"testpassword123", bcrypt.gensalt()).decode("utf-8")
     user = User(
         email="test@example.com",
-        hashed_password=bcrypt.hash("testpassword123"),
+        hashed_password=pw_hash,
     )
     db_session.add(user)
     await db_session.commit()
