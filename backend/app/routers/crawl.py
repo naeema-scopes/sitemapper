@@ -34,9 +34,13 @@ async def create_crawl_job(
     await db.commit()
     await db.refresh(job)
 
-    # In production, this would dispatch a Celery task:
-    # from app.tasks import run_crawl
-    # run_crawl.delay(job.id, str(data.url), data.max_depth)
+    # Dispatch Celery task for async crawling
+    try:
+        from app.tasks import run_crawl
+        run_crawl.delay(job.id, str(data.url), data.max_depth)
+    except Exception:
+        # If Celery/Redis is not available, job remains in pending state
+        pass
 
     return job
 
