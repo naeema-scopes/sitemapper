@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
-from app.routers import crawl, pages
+from app.routers import auth, crawl, pages
 
 app = FastAPI(
     title="SiteMapper API",
@@ -18,6 +18,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.include_router(auth.router)
 app.include_router(crawl.router)
 app.include_router(pages.router)
 
