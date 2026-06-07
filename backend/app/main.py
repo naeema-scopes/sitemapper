@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
-from app.routers import auth, crawl, pages
+from app.routers import auth, crawl, pages, ws
 
 app = FastAPI(
     title="SiteMapper API",
@@ -21,6 +21,7 @@ app.add_middleware(
 app.include_router(auth.router)
 app.include_router(crawl.router)
 app.include_router(pages.router)
+app.include_router(ws.router)
 
 
 @app.get("/health")
