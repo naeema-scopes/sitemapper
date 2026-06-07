@@ -8,24 +8,36 @@ interface Props {
 
 interface SimNode extends d3.SimulationNodeDatum {
   id: string;
-  url: string;
-  title: string | null;
-  depth: number;
-  incoming_links: number;
+  name: string;
+  entity_type: string;
+  text: string;
+  page_url: string;
+  confidence: number;
 }
 
 interface SimLink extends d3.SimulationLinkDatum<SimNode> {
-  is_internal: boolean;
+  relationship_type: string;
 }
+
+const entityTypeColorMap: Record<string, string> = {
+  product: "#3b82f6",     // blue
+  feature: "#22c55e",     // green
+  benefit: "#a855f7",     // purple
+  cta: "#f97316",         // orange
+  heading: "#6b7280",     // gray
+  description: "#14b8a6", // teal
+  testimonial: "#ec4899", // pink
+  pricing: "#eab308",     // yellow
+  statistic: "#6366f1",   // indigo
+};
 
 export default function RelationalGraph({ data }: Props) {
   const svgRef = useRef<SVGSVGElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const [selectedNode, setSelectedNode] = useState<GraphNode | null>(null);
-  const [showExternal, setShowExternal] = useState(true);
-  const [maxDepthFilter, setMaxDepthFilter] = useState<number | null>(null);
+  const [typeFilter, setTypeFilter] = useState<string | null>(null);
 
-  const maxDepth = Math.max(...data.nodes.map((n) => n.depth), 0);
+  const entityTypes = [...new Set(data.nodes.map((n) => n.entity_type))];
 
   useEffect(() => {
     if (!svgRef.current || !containerRef.current) return;
@@ -34,19 +46,16 @@ export default function RelationalGraph({ data }: Props) {
     const width = container.clientWidth;
     const height = 500;
 
-    // Filter nodes and edges
+    // Filter nodes by type
     let filteredNodes = data.nodes;
-    if (maxDepthFilter !== null) {
-      filteredNodes = data.nodes.filter((n) => n.depth <= maxDepthFilter);
+    if (typeFilter) {
+      filteredNodes = data.nodes.filter((n) => n.entity_type === typeFilter);
     }
     const nodeIds = new Set(filteredNodes.map((n) => n.id));
 
-    let filteredEdges = data.edges.filter(
+    const filteredEdges = data.edges.filter(
       (e) => nodeIds.has(e.source) && nodeIds.has(e.target)
     );
-    if (!showExternal) {
-      filteredEdges = filteredEdges.filter((e) => e.is_internal);
-    }
 
     // Create simulation data
     const nodes: SimNode[] = filteredNodes.map((n) => ({
@@ -57,7 +66,7 @@ export default function RelationalGraph({ data }: Props) {
     const links: SimLink[] = filteredEdges.map((e) => ({
       source: e.source,
       target: e.target,
-      is_internal: e.is_internal,
+      relationship_type: e.relationship_type,
     }));
 
     // Clear previous
@@ -77,14 +86,8 @@ export default function RelationalGraph({ data }: Props) {
       });
     svg.call(zoom);
 
-    // Color scale by depth
-    const colorScale = d3
-      .scaleSequential(d3.interpolateBlues)
-      .domain([0, maxDepth + 1]);
-
-    // Size scale by incoming links
-    const maxLinks = Math.max(...filteredNodes.map((n) => n.incoming_links), 1);
-    const sizeScale = d3.scaleLinear().domain([0, maxLinks]).range([5, 20]);
+    // Size scale by confidence
+    const sizeScale = d3.scaleLinear().domain([0, 1]).range([5, 16]);
 
     // Force simulation
     const simulation = d3
@@ -94,11 +97,19 @@ export default function RelationalGraph({ data }: Props) {
         d3
           .forceLink<SimNode, SimLink>(links)
           .id((d) => d.id)
-          .distance((d) => 80 + (d.is_internal ? 0 : 40))
+          .distance(80)
       )
-      .force("charge", d3.forceManyBody().strength(-150))
+      .force("charge", d3.forceManyBody().strength(-120))
       .force("center", d3.forceCenter(width / 2, height / 2))
       .force("collision", d3.forceCollide().radius(15));
+
+    // Edge color by relationship type
+    const relColorMap: Record<string, string> = {
+      belongs_to: "#94a3b8",
+      appears_with: "#cbd5e1",
+      references: "#60a5fa",
+      supports: "#f97316",
+    };
 
     // Draw links
     const link = g
@@ -106,10 +117,9 @@ export default function RelationalGraph({ data }: Props) {
       .selectAll("line")
       .data(links)
       .join("line")
-      .attr("stroke", (d) => (d.is_internal ? "#94a3b8" : "#f97316"))
-      .attr("stroke-opacity", 0.5)
-      .attr("stroke-width", 1)
-      .attr("stroke-dasharray", (d) => (d.is_internal ? "none" : "4,2"));
+      .attr("stroke", (d) => relColorMap[d.relationship_type] || "#94a3b8")
+      .attr("stroke-opacity", 0.4)
+      .attr("stroke-width", 1);
 
     // Draw nodes
     const node = g
@@ -117,8 +127,8 @@ export default function RelationalGraph({ data }: Props) {
       .selectAll("circle")
       .data(nodes)
       .join("circle")
-      .attr("r", (d) => sizeScale(d.incoming_links))
-      .attr("fill", (d) => colorScale(d.depth))
+      .attr("r", (d) => sizeScale(d.confidence))
+      .attr("fill", (d) => entityTypeColorMap[d.entity_type] || "#6b7280")
       .attr("stroke", "#fff")
       .attr("stroke-width", 1.5)
       .attr("cursor", "pointer")
@@ -146,7 +156,7 @@ export default function RelationalGraph({ data }: Props) {
       );
 
     // Tooltips
-    node.append("title").text((d) => d.title || d.url);
+    node.append("title").text((d) => `${d.entity_type}: ${d.name}`);
 
     // Update positions on tick
     simulation.on("tick", () => {
@@ -163,59 +173,53 @@ export default function RelationalGraph({ data }: Props) {
     return () => {
       simulation.stop();
     };
-  }, [data, showExternal, maxDepthFilter, maxDepth]);
+  }, [data, typeFilter]);
 
   return (
     <div ref={containerRef} className="relative">
       {/* Filter Controls */}
       <div className="absolute top-4 left-4 z-10 bg-white/90 backdrop-blur rounded-lg shadow p-3 space-y-2">
-        <label className="flex items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            checked={showExternal}
-            onChange={(e) => setShowExternal(e.target.checked)}
-            className="rounded"
-          />
-          Show external links
-        </label>
-        <div className="text-sm">
-          <label className="block text-gray-600 mb-1">
-            Max depth: {maxDepthFilter ?? "all"}
-          </label>
-          <input
-            type="range"
-            min={0}
-            max={maxDepth}
-            value={maxDepthFilter ?? maxDepth}
-            onChange={(e) => {
-              const val = parseInt(e.target.value);
-              setMaxDepthFilter(val === maxDepth ? null : val);
-            }}
-            className="w-32"
-          />
+        <div className="text-sm font-medium text-gray-700 mb-1">
+          Filter by type
+        </div>
+        <div className="flex flex-wrap gap-1">
+          <button
+            onClick={() => setTypeFilter(null)}
+            className={`px-2 py-1 rounded text-xs font-medium transition-colors ${
+              typeFilter === null
+                ? "bg-gray-800 text-white"
+                : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+            }`}
+          >
+            All
+          </button>
+          {entityTypes.map((type) => (
+            <button
+              key={type}
+              onClick={() => setTypeFilter(type === typeFilter ? null : type)}
+              className={`px-2 py-1 rounded text-xs font-medium transition-colors ${
+                typeFilter === type
+                  ? "bg-gray-800 text-white"
+                  : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+              }`}
+            >
+              {type}
+            </button>
+          ))}
         </div>
       </div>
 
       {/* Legend */}
       <div className="absolute top-4 right-4 z-10 bg-white/90 backdrop-blur rounded-lg shadow p-3 text-xs space-y-1">
-        <div className="flex items-center gap-2">
-          <div className="w-3 h-0.5 bg-gray-400" />
-          <span>Internal link</span>
-        </div>
-        <div className="flex items-center gap-2">
-          <div
-            className="w-3 h-0.5 border-t border-dashed border-orange-500"
-          />
-          <span>External link</span>
-        </div>
-        <div className="flex items-center gap-2">
-          <div className="w-3 h-3 rounded-full bg-blue-300" />
-          <span>Shallow depth</span>
-        </div>
-        <div className="flex items-center gap-2">
-          <div className="w-3 h-3 rounded-full bg-blue-800" />
-          <span>Deep depth</span>
-        </div>
+        {Object.entries(entityTypeColorMap).map(([type, color]) => (
+          <div key={type} className="flex items-center gap-2">
+            <div
+              className="w-3 h-3 rounded-full"
+              style={{ backgroundColor: color }}
+            />
+            <span className="capitalize">{type}</span>
+          </div>
+        ))}
       </div>
 
       <svg ref={svgRef} className="w-full" />
@@ -225,7 +229,7 @@ export default function RelationalGraph({ data }: Props) {
         <div className="absolute bottom-4 left-4 z-10 bg-white rounded-lg shadow-lg p-4 max-w-sm">
           <div className="flex justify-between items-start">
             <h4 className="font-semibold text-gray-900 truncate pr-2">
-              {selectedNode.title || "Untitled"}
+              {selectedNode.name}
             </h4>
             <button
               onClick={() => setSelectedNode(null)}
@@ -234,23 +238,26 @@ export default function RelationalGraph({ data }: Props) {
               x
             </button>
           </div>
-          <p className="text-sm text-blue-600 truncate mt-1">
-            {selectedNode.url}
-          </p>
-          <div className="grid grid-cols-2 gap-2 mt-3 text-sm">
-            <div>
-              <span className="text-gray-500">Depth</span>
-              <p className="font-medium">{selectedNode.depth}</p>
-            </div>
-            <div>
-              <span className="text-gray-500">Status</span>
-              <p className="font-medium">{selectedNode.status_code || "N/A"}</p>
-            </div>
-            <div>
-              <span className="text-gray-500">Incoming Links</span>
-              <p className="font-medium">{selectedNode.incoming_links}</p>
-            </div>
+          <div className="flex items-center gap-2 mt-1">
+            <span
+              className="px-2 py-0.5 rounded text-xs font-medium"
+              style={{
+                backgroundColor: entityTypeColorMap[selectedNode.entity_type] + "20",
+                color: entityTypeColorMap[selectedNode.entity_type],
+              }}
+            >
+              {selectedNode.entity_type}
+            </span>
+            <span className="text-xs text-gray-400">
+              {Math.round(selectedNode.confidence * 100)}% confidence
+            </span>
           </div>
+          <p className="text-sm text-gray-600 mt-2 line-clamp-3">
+            {selectedNode.text}
+          </p>
+          <p className="text-xs text-blue-600 truncate mt-2">
+            {selectedNode.page_url}
+          </p>
         </div>
       )}
     </div>

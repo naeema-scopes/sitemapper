@@ -2,9 +2,10 @@ import axios from "axios";
 import type {
   AuthTokens,
   CrawlJob,
+  Entity,
   GraphData,
   Page,
-  SeoReport,
+  Relationship,
 } from "../types";
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
@@ -111,15 +112,37 @@ export const getPages = async (
   return data;
 };
 
-// Graph
-export const getGraphData = async (jobId: string): Promise<GraphData> => {
-  const { data } = await api.get<GraphData>(`/crawl/${jobId}/graph`);
+// Entities
+export const getEntities = async (
+  jobId: string,
+  type?: string,
+  limit = 50,
+  offset = 0
+): Promise<Entity[]> => {
+  const params: Record<string, string | number> = { limit, offset };
+  if (type) params.type = type;
+  const { data } = await api.get<Entity[]>(`/crawl/${jobId}/entities`, {
+    params,
+  });
   return data;
 };
 
-// SEO
-export const getSeoReport = async (jobId: string): Promise<SeoReport> => {
-  const { data } = await api.get<SeoReport>(`/crawl/${jobId}/seo`);
+// Relationships
+export const getRelationships = async (
+  jobId: string,
+  limit = 100,
+  offset = 0
+): Promise<Relationship[]> => {
+  const { data } = await api.get<Relationship[]>(
+    `/crawl/${jobId}/relationships`,
+    { params: { limit, offset } }
+  );
+  return data;
+};
+
+// Graph
+export const getGraphData = async (jobId: string): Promise<GraphData> => {
+  const { data } = await api.get<GraphData>(`/crawl/${jobId}/graph`);
   return data;
 };
 

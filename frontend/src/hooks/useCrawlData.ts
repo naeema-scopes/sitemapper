@@ -1,17 +1,17 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   getCrawlJob,
+  getEntities,
   getGraphData,
   getPages,
-  getSeoReport,
 } from "../api/client";
-import type { CrawlJob, GraphData, Page, SeoReport } from "../types";
+import type { CrawlJob, Entity, GraphData, Page } from "../types";
 
 export function useCrawlData(jobId: string | undefined) {
   const [job, setJob] = useState<CrawlJob | null>(null);
   const [pages, setPages] = useState<Page[]>([]);
+  const [entities, setEntities] = useState<Entity[]>([]);
   const [graphData, setGraphData] = useState<GraphData | null>(null);
-  const [seoReport, setSeoReport] = useState<SeoReport | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -47,13 +47,13 @@ export function useCrawlData(jobId: string | undefined) {
     }
   }, [jobId]);
 
-  const fetchSeo = useCallback(async () => {
+  const fetchEntities = useCallback(async () => {
     if (!jobId) return;
     try {
-      const data = await getSeoReport(jobId);
-      setSeoReport(data);
+      const data = await getEntities(jobId);
+      setEntities(data);
     } catch {
-      // SEO report may not be ready yet
+      // Entities may not be ready yet
     }
   }, [jobId]);
 
@@ -62,10 +62,10 @@ export function useCrawlData(jobId: string | undefined) {
     setError(null);
     const jobData = await fetchJob();
     if (jobData?.status === "completed") {
-      await Promise.all([fetchPages(), fetchGraph(), fetchSeo()]);
+      await Promise.all([fetchPages(), fetchGraph(), fetchEntities()]);
     }
     setLoading(false);
-  }, [fetchJob, fetchPages, fetchGraph, fetchSeo]);
+  }, [fetchJob, fetchPages, fetchGraph, fetchEntities]);
 
   useEffect(() => {
     fetchAll();
@@ -74,8 +74,8 @@ export function useCrawlData(jobId: string | undefined) {
   return {
     job,
     pages,
+    entities,
     graphData,
-    seoReport,
     loading,
     error,
     refetch: fetchAll,

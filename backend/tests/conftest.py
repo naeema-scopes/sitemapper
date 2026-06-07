@@ -18,7 +18,7 @@ from httpx import ASGITransport, AsyncClient
 
 from app.database import Base, get_db
 from app.main import app
-from app.models import CrawlJob, JobStatus, Link, Page, User
+from app.models import CrawlJob, Entity, EntityType, JobStatus, Page, Relationship, RelationshipType, User
 
 
 # Async engine for tests

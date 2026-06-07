@@ -64,21 +64,6 @@ export default function PageDetail({ page }: Props) {
             </dd>
           </div>
         )}
-
-        <div className="flex items-center gap-2">
-          <dt className="text-gray-500">Alt Tags</dt>
-          <dd>
-            {page.has_alt_tags ? (
-              <span className="text-green-600 text-xs font-medium bg-green-50 px-2 py-0.5 rounded">
-                OK
-              </span>
-            ) : (
-              <span className="text-red-600 text-xs font-medium bg-red-50 px-2 py-0.5 rounded">
-                Missing
-              </span>
-            )}
-          </dd>
-        </div>
       </dl>
     </div>
   );

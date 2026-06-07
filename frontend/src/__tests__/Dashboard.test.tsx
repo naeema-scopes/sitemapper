@@ -28,37 +28,47 @@ const mockCrawlData = {
       word_count: 100,
       created_at: "2024-01-01T00:00:00Z",
     },
+  ],
+  entities: [
     {
-      id: "page-2",
+      id: "ent-1",
+      page_id: "page-1",
       crawl_job_id: "test-id",
-      url: "https://example.com/about",
-      title: "About",
-      status_code: 200,
-      depth: 1,
-      headings: null,
-      meta_description: null,
-      has_alt_tags: false,
-      word_count: 50,
+      entity_type: "feature",
+      name: "Online Payments",
+      text: "Accept payments online",
+      confidence: 0.9,
+      created_at: "2024-01-01T00:00:00Z",
+    },
+    {
+      id: "ent-2",
+      page_id: "page-1",
+      crawl_job_id: "test-id",
+      entity_type: "cta",
+      name: "Get Started",
+      text: "Get Started Today",
+      confidence: 0.85,
+      created_at: "2024-01-01T00:00:00Z",
+    },
+    {
+      id: "ent-3",
+      page_id: "page-1",
+      crawl_job_id: "test-id",
+      entity_type: "feature",
+      name: "Invoicing",
+      text: "Send professional invoices",
+      confidence: 0.8,
       created_at: "2024-01-01T00:00:00Z",
     },
   ],
   graphData: {
     nodes: [
-      { id: "page-1", url: "https://example.com", title: "Home", depth: 0, incoming_links: 0 },
-      { id: "page-2", url: "https://example.com/about", title: "About", depth: 1, incoming_links: 1 },
+      { id: "ent-1", name: "Online Payments", entity_type: "feature", text: "Accept payments online", page_url: "https://example.com", confidence: 0.9 },
+      { id: "ent-2", name: "Get Started", entity_type: "cta", text: "Get Started Today", page_url: "https://example.com", confidence: 0.85 },
     ],
     edges: [
-      { source: "page-1", target: "page-2", is_internal: true },
+      { source: "ent-2", target: "ent-1", relationship_type: "supports" },
     ],
-  },
-  seoReport: {
-    missing_alt_count: 1,
-    broken_link_count: 0,
-    pages_without_meta: 1,
-    duplicate_titles: [],
-    overall_score: 75,
-    total_pages: 2,
-    total_links: 1,
   },
   loading: false,
   error: null,
@@ -88,10 +98,6 @@ vi.mock("../components/TreeSitemap", () => ({
   default: () => <div data-testid="tree-sitemap">Tree</div>,
 }));
 
-vi.mock("../components/SeoPanel", () => ({
-  default: () => <div data-testid="seo-panel">SEO</div>,
-}));
-
 import Dashboard from "../components/Dashboard";
 
 describe("Dashboard", () => {
@@ -111,27 +117,28 @@ describe("Dashboard", () => {
     expect(screen.getByText("10")).toBeInTheDocument();
   });
 
-  it("renders link stats", () => {
+  it("renders entity stats", () => {
     renderDashboard();
-    expect(screen.getByText("Internal Links")).toBeInTheDocument();
-    expect(screen.getByText("External Links")).toBeInTheDocument();
+    expect(screen.getByText("Entities Found")).toBeInTheDocument();
+    expect(screen.getByText("3")).toBeInTheDocument();
   });
 
-  it("renders SEO score", () => {
+  it("renders relationship count", () => {
     renderDashboard();
-    expect(screen.getByText("75/100")).toBeInTheDocument();
+    expect(screen.getByText("Relationships")).toBeInTheDocument();
+    expect(screen.getByText("1")).toBeInTheDocument();
   });
 
   it("renders tab navigation", () => {
     renderDashboard();
-    expect(screen.getByText("Relational Graph")).toBeInTheDocument();
+    expect(screen.getByText("Entity Graph")).toBeInTheDocument();
     expect(screen.getByText("Tree View")).toBeInTheDocument();
-    expect(screen.getByText("SEO Analysis")).toBeInTheDocument();
   });
 
-  it("renders average depth", () => {
+  it("renders entity type breakdown", () => {
     renderDashboard();
-    expect(screen.getByText("Avg Depth")).toBeInTheDocument();
-    expect(screen.getByText("0.5")).toBeInTheDocument();
+    expect(screen.getByText("Entities by Type")).toBeInTheDocument();
+    expect(screen.getByText("feature")).toBeInTheDocument();
+    expect(screen.getByText("cta")).toBeInTheDocument();
   });
 });

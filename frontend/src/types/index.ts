@@ -23,44 +23,44 @@ export interface Page {
   created_at: string;
 }
 
-export interface Link {
+export interface Entity {
   id: string;
+  page_id: string;
   crawl_job_id: string;
-  source_page_id: string;
-  target_url: string;
-  target_page_id: string | null;
-  is_internal: boolean;
-  is_broken: boolean;
+  entity_type: string;
+  name: string;
+  text: string;
+  confidence: number;
+  created_at: string;
+}
+
+export interface Relationship {
+  id: string;
+  source_entity_id: string;
+  target_entity_id: string;
+  relationship_type: string;
+  crawl_job_id: string;
+  created_at: string;
 }
 
 export interface GraphNode {
   id: string;
-  url: string;
-  title: string | null;
-  depth: number;
-  status_code?: number | null;
-  incoming_links: number;
+  name: string;
+  entity_type: string;
+  text: string;
+  page_url: string;
+  confidence: number;
 }
 
 export interface GraphEdge {
   source: string;
   target: string;
-  is_internal: boolean;
+  relationship_type: string;
 }
 
 export interface GraphData {
   nodes: GraphNode[];
   edges: GraphEdge[];
-}
-
-export interface SeoReport {
-  missing_alt_count: number;
-  broken_link_count: number;
-  pages_without_meta: number;
-  duplicate_titles: string[];
-  overall_score: number;
-  total_pages: number;
-  total_links: number;
 }
 
 export interface WebSocketMessage {

@@ -34,8 +34,8 @@ function HomePage() {
             Map Any Website
           </h2>
           <p className="text-gray-600 max-w-md mx-auto">
-            Enter a URL to crawl, visualize its link structure, and analyze SEO
-            performance.
+            Enter a URL to crawl, extract content entities, and visualize
+            them as a knowledge graph.
           </p>
         </div>
         <CrawlForm />

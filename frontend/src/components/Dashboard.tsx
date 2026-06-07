@@ -3,14 +3,25 @@ import { useParams } from "react-router-dom";
 import { useCrawlData } from "../hooks/useCrawlData";
 import JobStatus from "./JobStatus";
 import RelationalGraph from "./RelationalGraph";
-import SeoPanel from "./SeoPanel";
 import TreeSitemap from "./TreeSitemap";
 
-type TabView = "graph" | "tree" | "seo";
+type TabView = "graph" | "tree";
+
+const entityTypeColors: Record<string, string> = {
+  product: "text-blue-600",
+  feature: "text-green-600",
+  benefit: "text-purple-600",
+  cta: "text-orange-600",
+  heading: "text-gray-600",
+  description: "text-teal-600",
+  testimonial: "text-pink-600",
+  pricing: "text-yellow-600",
+  statistic: "text-indigo-600",
+};
 
 export default function Dashboard() {
   const { id } = useParams<{ id: string }>();
-  const { job, pages, graphData, seoReport, loading, error, refetch } =
+  const { job, pages, entities, graphData, loading, error, refetch } =
     useCrawlData(id);
   const [activeTab, setActiveTab] = useState<TabView>("graph");
 
@@ -26,15 +37,14 @@ export default function Dashboard() {
     );
   }
 
-  const totalLinks = graphData ? graphData.edges.length : 0;
-  const internalLinks = graphData
-    ? graphData.edges.filter((e) => e.is_internal).length
-    : 0;
-  const externalLinks = totalLinks - internalLinks;
-  const avgDepth =
-    pages.length > 0
-      ? (pages.reduce((sum, p) => sum + p.depth, 0) / pages.length).toFixed(1)
-      : "0";
+  // Entity counts by type
+  const entityCounts: Record<string, number> = {};
+  for (const entity of entities) {
+    entityCounts[entity.entity_type] =
+      (entityCounts[entity.entity_type] || 0) + 1;
+  }
+  const totalEntities = entities.length;
+  const totalRelationships = graphData ? graphData.edges.length : 0;
 
   const crawlDuration =
     job && job.created_at && job.updated_at
@@ -93,43 +103,47 @@ export default function Dashboard() {
                 value={job.pages_found.toString()}
               />
               <StatCard
-                label="Internal Links"
-                value={internalLinks.toString()}
+                label="Entities Found"
+                value={totalEntities.toString()}
               />
               <StatCard
-                label="External Links"
-                value={externalLinks.toString()}
+                label="Relationships"
+                value={totalRelationships.toString()}
               />
-              <StatCard label="Avg Depth" value={avgDepth} />
+              <StatCard
+                label="Entity Types"
+                value={Object.keys(entityCounts).length.toString()}
+              />
               <StatCard
                 label="Duration"
                 value={formatDuration(crawlDuration)}
               />
             </div>
 
-            {/* SEO Score Banner */}
-            {seoReport && (
-              <div
-                className={`rounded-xl p-4 flex items-center justify-between ${
-                  seoReport.overall_score >= 80
-                    ? "bg-green-50 border border-green-200"
-                    : seoReport.overall_score >= 50
-                    ? "bg-yellow-50 border border-yellow-200"
-                    : "bg-red-50 border border-red-200"
-                }`}
-              >
-                <div>
-                  <p className="text-sm font-medium text-gray-700">
-                    SEO Score
-                  </p>
-                  <p className="text-3xl font-bold mt-1">
-                    {seoReport.overall_score}/100
-                  </p>
-                </div>
-                <div className="text-right text-sm text-gray-600">
-                  <p>{seoReport.missing_alt_count} missing alt tags</p>
-                  <p>{seoReport.broken_link_count} broken links</p>
-                  <p>{seoReport.pages_without_meta} pages without meta</p>
+            {/* Entity Type Breakdown */}
+            {Object.keys(entityCounts).length > 0 && (
+              <div className="bg-white rounded-xl shadow-sm border p-4">
+                <h3 className="text-sm font-medium text-gray-700 mb-3">
+                  Entities by Type
+                </h3>
+                <div className="flex flex-wrap gap-3">
+                  {Object.entries(entityCounts)
+                    .sort(([, a], [, b]) => b - a)
+                    .map(([type, count]) => (
+                      <div
+                        key={type}
+                        className="flex items-center gap-2 bg-gray-50 rounded-lg px-3 py-2"
+                      >
+                        <span
+                          className={`text-lg font-bold ${entityTypeColors[type] || "text-gray-600"}`}
+                        >
+                          {count}
+                        </span>
+                        <span className="text-sm text-gray-600 capitalize">
+                          {type}
+                        </span>
+                      </div>
+                    ))}
                 </div>
               </div>
             )}
@@ -137,7 +151,7 @@ export default function Dashboard() {
             {/* Tab Navigation */}
             <div className="border-b border-gray-200">
               <nav className="flex gap-4" role="tablist">
-                {(["graph", "tree", "seo"] as TabView[]).map((tab) => (
+                {(["graph", "tree"] as TabView[]).map((tab) => (
                   <button
                     key={tab}
                     role="tab"
@@ -149,11 +163,7 @@ export default function Dashboard() {
                         : "border-transparent text-gray-500 hover:text-gray-700"
                     }`}
                   >
-                    {tab === "graph"
-                      ? "Relational Graph"
-                      : tab === "tree"
-                      ? "Tree View"
-                      : "SEO Analysis"}
+                    {tab === "graph" ? "Entity Graph" : "Tree View"}
                   </button>
                 ))}
               </nav>
@@ -166,9 +176,6 @@ export default function Dashboard() {
               )}
               {activeTab === "tree" && graphData && (
                 <TreeSitemap data={graphData} rootUrl={job.url} />
-              )}
-              {activeTab === "seo" && seoReport && (
-                <SeoPanel report={seoReport} pages={pages} />
               )}
             </div>
           </>

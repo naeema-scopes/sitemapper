@@ -16,12 +16,12 @@ celery_app.config_from_object("celeryconfig")
 @celery_app.task(bind=True, name="app.tasks.run_crawl")
 def run_crawl(self, job_id: str, url: str, max_depth: int):
     """
-    Celery task to crawl a website.
+    Celery task to crawl a website and extract content entities.
     Uses synchronous SQLAlchemy sessions and httpx.Client.
     """
-    from app.models import CrawlJob, JobStatus, Link, Page
+    from app.models import CrawlJob, Entity, EntityType, JobStatus, Page, Relationship, RelationshipType
     from app.services.crawler import CrawlerService
-    from app.services.seo import SeoAnalyzer
+    from app.services.extractor import EntityExtractor
     from app.sync_database import SyncSession
 
     session = SyncSession()
@@ -52,8 +52,9 @@ def run_crawl(self, job_id: str, url: str, max_depth: int):
 
         pages_data, links_data = crawler.crawl_sync(url, max_depth, on_progress=on_progress)
 
-        # Save pages to database
+        # Save pages to database (store HTML content for entity extraction)
         page_url_to_id = {}
+        page_objects = []
         for pd in pages_data:
             page = Page(
                 id=str(uuid.uuid4()),
@@ -69,31 +70,49 @@ def run_crawl(self, job_id: str, url: str, max_depth: int):
             )
             session.add(page)
             page_url_to_id[pd.url] = page.id
+            page_objects.append((page, pd))
 
         session.flush()
 
-        # Save links to database
-        for ld in links_data:
-            source_id = page_url_to_id.get(ld.source_url)
-            if not source_id:
+        # Run entity extraction on each page
+        extractor = EntityExtractor()
+
+        for page, pd in page_objects:
+            if not hasattr(pd, '_html') or not pd._html:
                 continue
 
-            link = Link(
-                id=str(uuid.uuid4()),
-                crawl_job_id=job_id,
-                source_page_id=source_id,
-                target_url=ld.target_url,
-                target_page_id=page_url_to_id.get(ld.target_url),
-                is_internal=ld.is_internal,
-                is_broken=ld.is_broken,
+            extracted_entities, extracted_relationships = extractor.extract(
+                pd._html, pd.url, pd.title
             )
-            session.add(link)
 
-        # Run SEO analysis
-        pages_list = session.query(Page).filter(Page.crawl_job_id == job_id).all()
-        links_list = session.query(Link).filter(Link.crawl_job_id == job_id).all()
-        analyzer = SeoAnalyzer()
-        analyzer.analyze(pages_list, links_list)
+            # Save entities
+            entity_ids = []
+            for ext_entity in extracted_entities:
+                entity = Entity(
+                    id=str(uuid.uuid4()),
+                    page_id=page.id,
+                    crawl_job_id=job_id,
+                    entity_type=EntityType(ext_entity.entity_type),
+                    name=ext_entity.name,
+                    text=ext_entity.text,
+                    confidence=ext_entity.confidence,
+                )
+                session.add(entity)
+                entity_ids.append(entity.id)
+
+            session.flush()
+
+            # Save relationships
+            for ext_rel in extracted_relationships:
+                if ext_rel.source_index < len(entity_ids) and ext_rel.target_index < len(entity_ids):
+                    relationship = Relationship(
+                        id=str(uuid.uuid4()),
+                        source_entity_id=entity_ids[ext_rel.source_index],
+                        target_entity_id=entity_ids[ext_rel.target_index],
+                        relationship_type=RelationshipType(ext_rel.relationship_type),
+                        crawl_job_id=job_id,
+                    )
+                    session.add(relationship)
 
         # Update job as completed
         job.status = JobStatus.COMPLETED

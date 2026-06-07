@@ -6,79 +6,75 @@ interface Props {
   rootUrl: string;
 }
 
+const entityTypeColorMap: Record<string, string> = {
+  product: "bg-blue-500",
+  feature: "bg-green-500",
+  benefit: "bg-purple-500",
+  cta: "bg-orange-500",
+  heading: "bg-gray-500",
+  description: "bg-teal-500",
+  testimonial: "bg-pink-500",
+  pricing: "bg-yellow-500",
+  statistic: "bg-indigo-500",
+};
+
 interface TreeNode {
   name: string;
-  url: string;
+  type: string;
   node?: GraphNode;
   children: TreeNode[];
   expanded: boolean;
-  depth: number;
 }
 
 function buildTree(nodes: GraphNode[], rootUrl: string): TreeNode {
-  const urlToNode = new Map<string, GraphNode>();
-  nodes.forEach((n) => urlToNode.set(n.url, n));
+  // Group nodes by page_url, then by entity_type
+  const byPage = new Map<string, GraphNode[]>();
+  for (const node of nodes) {
+    const list = byPage.get(node.page_url) || [];
+    list.push(node);
+    byPage.set(node.page_url, list);
+  }
 
-  // Parse URL path segments
   const root: TreeNode = {
-    name: new URL(rootUrl).hostname,
-    url: rootUrl,
-    node: urlToNode.get(rootUrl),
+    name: rootUrl,
+    type: "page",
     children: [],
     expanded: true,
-    depth: 0,
   };
 
-  const sortedNodes = [...nodes]
-    .filter((n) => n.url !== rootUrl)
-    .sort((a, b) => a.url.localeCompare(b.url));
+  for (const [pageUrl, pageNodes] of byPage) {
+    const pageTreeNode: TreeNode = {
+      name: pageUrl,
+      type: "page",
+      children: [],
+      expanded: true,
+    };
 
-  for (const graphNode of sortedNodes) {
-    try {
-      const url = new URL(graphNode.url);
-      const pathSegments = url.pathname
-        .split("/")
-        .filter((s) => s.length > 0);
+    // Group by entity type
+    const byType = new Map<string, GraphNode[]>();
+    for (const node of pageNodes) {
+      const list = byType.get(node.entity_type) || [];
+      list.push(node);
+      byType.set(node.entity_type, list);
+    }
 
-      let current = root;
-      let currentPath = `${url.protocol}//${url.host}`;
-
-      for (let i = 0; i < pathSegments.length; i++) {
-        const segment = pathSegments[i];
-        currentPath += `/${segment}`;
-
-        let child = current.children.find((c) => c.name === segment);
-        if (!child) {
-          child = {
-            name: segment,
-            url: currentPath,
-            node:
-              i === pathSegments.length - 1
-                ? graphNode
-                : urlToNode.get(currentPath),
-            children: [],
-            expanded: current.depth < 2,
-            depth: current.depth + 1,
-          };
-          current.children.push(child);
-        }
-        current = child;
-      }
-
-      // Handle root path nodes
-      if (pathSegments.length === 0 && graphNode.url !== rootUrl) {
-        root.children.push({
-          name: graphNode.url,
-          url: graphNode.url,
-          node: graphNode,
+    for (const [entityType, typeNodes] of byType) {
+      const typeTreeNode: TreeNode = {
+        name: `${entityType} (${typeNodes.length})`,
+        type: entityType,
+        children: typeNodes.map((n) => ({
+          name: n.name,
+          type: n.entity_type,
+          node: n,
           children: [],
           expanded: false,
-          depth: 1,
-        });
-      }
-    } catch {
-      // Skip invalid URLs
+        })),
+        expanded: false,
+      };
+      pageTreeNode.children.push(typeTreeNode);
     }
+
+    root.children.push(pageTreeNode);
   }
 
   return root;
@@ -108,24 +104,18 @@ function TreeNodeComponent({
           {hasChildren ? (expanded ? "v" : ">") : "-"}
         </span>
 
-        {/* Status indicator */}
+        {/* Type indicator */}
         <span
-          className={`w-2 h-2 rounded-full flex-shrink-0 ${
-            node.node?.status_code === 200
-              ? "bg-green-500"
-              : node.node?.status_code
-              ? "bg-red-500"
-              : "bg-gray-300"
-          }`}
+          className={`w-2 h-2 rounded-full flex-shrink-0 ${entityTypeColorMap[node.type] || "bg-gray-300"}`}
         />
 
         {/* Name */}
         <span className="text-sm text-gray-800 truncate">{node.name}</span>
 
-        {/* Depth badge */}
+        {/* Confidence badge */}
         {node.node && (
           <span className="text-xs text-gray-400 ml-auto flex-shrink-0">
-            d:{node.node.depth}
+            {Math.round(node.node.confidence * 100)}%
           </span>
         )}
       </div>
@@ -134,7 +124,11 @@ function TreeNodeComponent({
       {expanded &&
         hasChildren &&
         node.children.map((child, i) => (
-          <TreeNodeComponent key={`${child.url}-${i}`} node={child} onSelect={onSelect} />
+          <TreeNodeComponent
+            key={`${child.name}-${i}`}
+            node={child}
+            onSelect={onSelect}
+          />
         ))}
     </div>
   );
@@ -150,7 +144,7 @@ export default function TreeSitemap({ data, rootUrl }: Props) {
       {/* Tree View */}
       <div className="flex-1 overflow-auto p-4 border-r">
         <h3 className="text-sm font-semibold text-gray-600 uppercase tracking-wide mb-3">
-          Site Structure
+          Entity Structure
         </h3>
         <TreeNodeComponent node={tree} onSelect={setSelectedNode} />
       </div>
@@ -159,43 +153,39 @@ export default function TreeSitemap({ data, rootUrl }: Props) {
       <div className="w-72 p-4 overflow-auto">
         {selectedNode ? (
           <div>
-            <h3 className="font-semibold text-gray-900 mb-3">Page Details</h3>
+            <h3 className="font-semibold text-gray-900 mb-3">Entity Details</h3>
             <dl className="space-y-3 text-sm">
               <div>
-                <dt className="text-gray-500">Title</dt>
+                <dt className="text-gray-500">Name</dt>
+                <dd className="font-medium">{selectedNode.name}</dd>
+              </div>
+              <div>
+                <dt className="text-gray-500">Type</dt>
+                <dd className="font-medium capitalize">
+                  {selectedNode.entity_type}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-gray-500">Text</dt>
+                <dd className="text-gray-700">{selectedNode.text}</dd>
+              </div>
+              <div>
+                <dt className="text-gray-500">Source Page</dt>
+                <dd className="text-blue-600 break-all">
+                  {selectedNode.page_url}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-gray-500">Confidence</dt>
                 <dd className="font-medium">
-                  {selectedNode.title || "Untitled"}
+                  {Math.round(selectedNode.confidence * 100)}%
                 </dd>
-              </div>
-              <div>
-                <dt className="text-gray-500">URL</dt>
-                <dd className="text-blue-600 break-all">{selectedNode.url}</dd>
-              </div>
-              <div>
-                <dt className="text-gray-500">Depth</dt>
-                <dd className="font-medium">{selectedNode.depth}</dd>
-              </div>
-              <div>
-                <dt className="text-gray-500">Status Code</dt>
-                <dd
-                  className={`font-medium ${
-                    selectedNode.status_code === 200
-                      ? "text-green-600"
-                      : "text-red-600"
-                  }`}
-                >
-                  {selectedNode.status_code || "N/A"}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-gray-500">Incoming Links</dt>
-                <dd className="font-medium">{selectedNode.incoming_links}</dd>
               </div>
             </dl>
           </div>
         ) : (
           <div className="text-gray-400 text-sm text-center mt-12">
-            Click a page to view details
+            Click an entity to view details
           </div>
         )}
       </div>

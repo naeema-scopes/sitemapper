@@ -4,16 +4,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import get_current_user
 from app.database import get_db
-from app.models import CrawlJob, JobStatus, Link, Page, User
+from app.models import CrawlJob, Entity, JobStatus, Page, Relationship, User
 from app.schemas import (
     CrawlJobCreate,
     CrawlJobResponse,
+    EntityResponse,
     GraphData,
     GraphEdge,
     GraphNode,
-    SeoReport,
+    RelationshipResponse,
 )
-from app.services.seo import SeoAnalyzer
 
 router = APIRouter(prefix="/crawl", tags=["crawl"])
 
@@ -79,12 +79,16 @@ async def get_crawl_job(
     return job
 
 
-@router.get("/{job_id}/graph", response_model=GraphData)
-async def get_graph_data(
+@router.get("/{job_id}/entities", response_model=list[EntityResponse])
+async def get_entities(
     job_id: str,
+    type: str | None = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    """Get all entities for a crawl job, optionally filtered by type."""
     # Verify job exists and belongs to user
     result = await db.execute(
         select(CrawlJob).where(
@@ -95,60 +99,25 @@ async def get_graph_data(
     if not job:
         raise HTTPException(status_code=404, detail="Crawl job not found")
 
-    # Get pages
-    pages_result = await db.execute(
-        select(Page).where(Page.crawl_job_id == job_id)
-    )
-    pages = pages_result.scalars().all()
+    query = select(Entity).where(Entity.crawl_job_id == job_id)
+    if type:
+        query = query.where(Entity.entity_type == type)
 
-    # Get links
-    links_result = await db.execute(
-        select(Link).where(Link.crawl_job_id == job_id)
-    )
-    links = links_result.scalars().all()
-
-    # Build page URL to ID mapping
-    page_url_to_id = {p.url: p.id for p in pages}
-
-    # Count incoming links per page
-    incoming_counts: dict[str, int] = {}
-    for link in links:
-        if link.target_page_id:
-            incoming_counts[link.target_page_id] = (
-                incoming_counts.get(link.target_page_id, 0) + 1
-            )
-
-    nodes = [
-        GraphNode(
-            id=p.id,
-            url=p.url,
-            title=p.title,
-            depth=p.depth,
-            status_code=p.status_code,
-            incoming_links=incoming_counts.get(p.id, 0),
-        )
-        for p in pages
-    ]
-
-    edges = [
-        GraphEdge(
-            source=link.source_page_id,
-            target=link.target_page_id or link.target_url,
-            is_internal=link.is_internal,
-        )
-        for link in links
-    ]
-
-    return GraphData(nodes=nodes, edges=edges)
+    query = query.order_by(Entity.created_at).limit(limit).offset(offset)
+    entities_result = await db.execute(query)
+    return entities_result.scalars().all()
 
 
-@router.get("/{job_id}/seo", response_model=SeoReport)
-async def get_seo_report(
+@router.get("/{job_id}/relationships", response_model=list[RelationshipResponse])
+async def get_relationships(
     job_id: str,
+    limit: int = Query(default=100, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    # Verify job exists
+    """Get all relationships for a crawl job."""
+    # Verify job exists and belongs to user
     result = await db.execute(
         select(CrawlJob).where(
             CrawlJob.id == job_id, CrawlJob.user_id == current_user.id
@@ -158,26 +127,67 @@ async def get_seo_report(
     if not job:
         raise HTTPException(status_code=404, detail="Crawl job not found")
 
-    # Get pages and links
-    pages_result = await db.execute(
-        select(Page).where(Page.crawl_job_id == job_id)
+    query = (
+        select(Relationship)
+        .where(Relationship.crawl_job_id == job_id)
+        .order_by(Relationship.created_at)
+        .limit(limit)
+        .offset(offset)
     )
-    pages = pages_result.scalars().all()
+    rels_result = await db.execute(query)
+    return rels_result.scalars().all()
 
-    links_result = await db.execute(
-        select(Link).where(Link.crawl_job_id == job_id)
+
+@router.get("/{job_id}/graph", response_model=GraphData)
+async def get_graph_data(
+    job_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Get entity graph data with nodes (entities) and edges (relationships)."""
+    # Verify job exists and belongs to user
+    result = await db.execute(
+        select(CrawlJob).where(
+            CrawlJob.id == job_id, CrawlJob.user_id == current_user.id
+        )
     )
-    links = links_result.scalars().all()
+    job = result.scalar_one_or_none()
+    if not job:
+        raise HTTPException(status_code=404, detail="Crawl job not found")
 
-    analyzer = SeoAnalyzer()
-    report = analyzer.analyze(pages, links)
-
-    return SeoReport(
-        missing_alt_count=report.missing_alt_count,
-        broken_link_count=report.broken_link_count,
-        pages_without_meta=report.pages_without_meta,
-        duplicate_titles=report.duplicate_titles,
-        overall_score=report.overall_score,
-        total_pages=report.total_pages,
-        total_links=report.total_links,
+    # Get entities with their page URLs
+    entities_result = await db.execute(
+        select(Entity, Page.url)
+        .join(Page, Entity.page_id == Page.id)
+        .where(Entity.crawl_job_id == job_id)
     )
+    entity_rows = entities_result.all()
+
+    # Get relationships
+    rels_result = await db.execute(
+        select(Relationship).where(Relationship.crawl_job_id == job_id)
+    )
+    relationships = rels_result.scalars().all()
+
+    nodes = [
+        GraphNode(
+            id=entity.id,
+            name=entity.name,
+            entity_type=entity.entity_type.value if hasattr(entity.entity_type, 'value') else entity.entity_type,
+            text=entity.text,
+            page_url=page_url,
+            confidence=entity.confidence,
+        )
+        for entity, page_url in entity_rows
+    ]
+
+    edges = [
+        GraphEdge(
+            source=rel.source_entity_id,
+            target=rel.target_entity_id,
+            relationship_type=rel.relationship_type.value if hasattr(rel.relationship_type, 'value') else rel.relationship_type,
+        )
+        for rel in relationships
+    ]
+
+    return GraphData(nodes=nodes, edges=edges)

@@ -1,12 +1,12 @@
 # SiteMapper
 
-A full-stack web crawler with an interactive relational graph dashboard for visualizing website structure and analyzing SEO performance.
+Content entity mapper and knowledge graph builder for any public website.
 
 *This is a portfolio project built to demonstrate fullstack engineering skills across Python, React, async task processing, data visualization, and API design.*
 
 ## About
 
-This project demonstrates skills in web crawling, data extraction, and relational graph visualization that I developed throughout my career. It is an entirely independent implementation with no proprietary code.
+This project demonstrates skills in web crawling, content extraction, and relational graph visualization that I developed throughout my career, including similar work at Block/Square. It is an entirely independent implementation with no proprietary code.
 
 ## Tech Stack
 
@@ -19,9 +19,10 @@ This project demonstrates skills in web crawling, data extraction, and relationa
 ## Features
 
 - Crawl any website with configurable depth (BFS traversal)
-- Interactive force-directed graph visualization (D3.js)
-- Hierarchical tree sitemap view
-- SEO analysis with scoring (alt tags, meta descriptions, broken links, duplicate titles)
+- Extract content entities (products, features, CTAs, pricing, testimonials, descriptions, headings, statistics)
+- Build a knowledge graph of entity relationships (belongs_to, appears_with, supports, references)
+- Interactive force-directed entity graph visualization (D3.js)
+- Hierarchical tree view of entities grouped by page and type
 - Real-time crawl progress via WebSocket
 - JWT authentication
 - Async task processing with Celery + Redis
@@ -106,13 +107,18 @@ Browser  -->  React (Vite)  -->  FastAPI  -->  PostgreSQL
                                    |
                                    v
                             Web Crawler (httpx + BeautifulSoup)
+                                   |
+                                   v
+                            Entity Extractor (heuristic-based)
 ```
 
 1. User submits a URL through the React frontend
 2. FastAPI creates a crawl job and dispatches it to a Celery worker
-3. The worker crawls the site using BFS traversal, extracting metadata and links
-4. Progress is broadcast in real-time via Redis pub/sub and WebSocket
-5. Results are stored in PostgreSQL and visualized as an interactive graph
+3. The worker crawls the site using BFS traversal, extracting page metadata
+4. The Entity Extractor processes each page's HTML to identify content entities (products, features, CTAs, pricing, testimonials, etc.)
+5. Relationships between entities are inferred from co-occurrence, heading hierarchy, and CTA proximity
+6. Progress is broadcast in real-time via Redis pub/sub and WebSocket
+7. Results are stored in PostgreSQL and visualized as an interactive knowledge graph
 
 ## API Endpoints
 
@@ -124,8 +130,9 @@ Browser  -->  React (Vite)  -->  FastAPI  -->  PostgreSQL
 | `GET` | `/crawl` | List crawl jobs |
 | `GET` | `/crawl/{id}` | Get crawl job details |
 | `GET` | `/crawl/{id}/pages` | Get pages for a crawl job |
-| `GET` | `/crawl/{id}/graph` | Get graph data (nodes + edges) |
-| `GET` | `/crawl/{id}/seo` | Get SEO analysis report |
+| `GET` | `/crawl/{id}/entities` | Get entities (filterable by `?type=feature`) |
+| `GET` | `/crawl/{id}/relationships` | Get entity relationships |
+| `GET` | `/crawl/{id}/graph` | Get entity graph data (nodes + edges) |
 | `WS` | `/ws/crawl/{id}` | Real-time crawl progress |
 | `GET` | `/health` | Health check |
 

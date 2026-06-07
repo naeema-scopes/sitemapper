@@ -55,15 +55,28 @@ class PageResponse(BaseModel):
     model_config = {"from_attributes": True}
 
 
-# Link schemas
-class LinkResponse(BaseModel):
+# Entity schemas
+class EntityResponse(BaseModel):
     id: str
+    page_id: str
     crawl_job_id: str
-    source_page_id: str
-    target_url: str
-    target_page_id: str | None
-    is_internal: bool
-    is_broken: bool
+    entity_type: str
+    name: str
+    text: str
+    confidence: float
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+# Relationship schemas
+class RelationshipResponse(BaseModel):
+    id: str
+    source_entity_id: str
+    target_entity_id: str
+    relationship_type: str
+    crawl_job_id: str
+    created_at: datetime
 
     model_config = {"from_attributes": True}
 
@@ -71,33 +84,22 @@ class LinkResponse(BaseModel):
 # Graph schemas
 class GraphNode(BaseModel):
     id: str
-    url: str
-    title: str | None
-    depth: int
-    status_code: int | None = None
-    incoming_links: int = 0
+    name: str
+    entity_type: str
+    text: str
+    page_url: str
+    confidence: float
 
 
 class GraphEdge(BaseModel):
     source: str
     target: str
-    is_internal: bool
+    relationship_type: str
 
 
 class GraphData(BaseModel):
     nodes: list[GraphNode]
     edges: list[GraphEdge]
-
-
-# SEO schemas
-class SeoReport(BaseModel):
-    missing_alt_count: int = 0
-    broken_link_count: int = 0
-    pages_without_meta: int = 0
-    duplicate_titles: list[str] = []
-    overall_score: int = 0
-    total_pages: int = 0
-    total_links: int = 0
 
 
 # Pagination

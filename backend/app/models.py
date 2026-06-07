@@ -6,6 +6,7 @@ from sqlalchemy import (
     Boolean,
     DateTime,
     Enum,
+    Float,
     ForeignKey,
     Integer,
     JSON,
@@ -32,6 +33,25 @@ class JobStatus(str, enum.Enum):
     RUNNING = "running"
     COMPLETED = "completed"
     FAILED = "failed"
+
+
+class EntityType(str, enum.Enum):
+    PRODUCT = "product"
+    FEATURE = "feature"
+    BENEFIT = "benefit"
+    CTA = "cta"
+    HEADING = "heading"
+    DESCRIPTION = "description"
+    TESTIMONIAL = "testimonial"
+    PRICING = "pricing"
+    STATISTIC = "statistic"
+
+
+class RelationshipType(str, enum.Enum):
+    BELONGS_TO = "belongs_to"
+    APPEARS_WITH = "appears_with"
+    REFERENCES = "references"
+    SUPPORTS = "supports"
 
 
 class User(Base):
@@ -77,7 +97,10 @@ class CrawlJob(Base):
     pages: Mapped[list["Page"]] = relationship(
         back_populates="crawl_job", cascade="all, delete-orphan"
     )
-    links: Mapped[list["Link"]] = relationship(
+    entities: Mapped[list["Entity"]] = relationship(
+        back_populates="crawl_job", cascade="all, delete-orphan"
+    )
+    relationships: Mapped[list["Relationship"]] = relationship(
         back_populates="crawl_job", cascade="all, delete-orphan"
     )
 
@@ -100,6 +123,7 @@ class Page(Base):
     depth: Mapped[int] = mapped_column(Integer, default=0)
     headings: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     meta_description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    html_content: Mapped[str | None] = mapped_column(Text, nullable=True)
     has_alt_tags: Mapped[bool] = mapped_column(Boolean, default=True)
     word_count: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(
@@ -110,40 +134,76 @@ class Page(Base):
     )
 
     crawl_job: Mapped["CrawlJob"] = relationship(back_populates="pages")
-    outgoing_links: Mapped[list["Link"]] = relationship(
-        back_populates="source_page",
-        foreign_keys="Link.source_page_id",
-        cascade="all, delete-orphan",
+    entities: Mapped[list["Entity"]] = relationship(
+        back_populates="page", cascade="all, delete-orphan"
     )
 
 
-class Link(Base):
-    __tablename__ = "links"
+class Entity(Base):
+    __tablename__ = "entities"
 
     id: Mapped[str] = mapped_column(
         String(36), primary_key=True, default=lambda: str(_uuid())
     )
+    page_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("pages.id", ondelete="CASCADE"), nullable=False
+    )
     crawl_job_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("crawl_jobs.id", ondelete="CASCADE"), nullable=False
     )
-    source_page_id: Mapped[str] = mapped_column(
-        String(36), ForeignKey("pages.id"), nullable=False
+    entity_type: Mapped[EntityType] = mapped_column(
+        Enum(EntityType), nullable=False
     )
-    target_url: Mapped[str] = mapped_column(String(2048), nullable=False)
-    target_page_id: Mapped[str | None] = mapped_column(
-        String(36), ForeignKey("pages.id"), nullable=True
-    )
-    is_internal: Mapped[bool] = mapped_column(Boolean, default=True)
-    is_broken: Mapped[bool] = mapped_column(Boolean, default=False)
+    name: Mapped[str] = mapped_column(String(512), nullable=False)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    confidence: Mapped[float] = mapped_column(Float, default=1.0)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow
     )
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=_utcnow, onupdate=_utcnow
+
+    page: Mapped["Page"] = relationship(back_populates="entities")
+    crawl_job: Mapped["CrawlJob"] = relationship(back_populates="entities")
+
+    source_relationships: Mapped[list["Relationship"]] = relationship(
+        back_populates="source_entity",
+        foreign_keys="Relationship.source_entity_id",
+        cascade="all, delete-orphan",
+    )
+    target_relationships: Mapped[list["Relationship"]] = relationship(
+        back_populates="target_entity",
+        foreign_keys="Relationship.target_entity_id",
+        cascade="all, delete-orphan",
     )
 
-    crawl_job: Mapped["CrawlJob"] = relationship(back_populates="links")
-    source_page: Mapped["Page"] = relationship(
-        back_populates="outgoing_links", foreign_keys=[source_page_id]
+
+class Relationship(Base):
+    __tablename__ = "relationships"
+
+    id: Mapped[str] = mapped_column(
+        String(36), primary_key=True, default=lambda: str(_uuid())
     )
-    target_page: Mapped["Page | None"] = relationship(foreign_keys=[target_page_id])
+    source_entity_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("entities.id", ondelete="CASCADE"), nullable=False
+    )
+    target_entity_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("entities.id", ondelete="CASCADE"), nullable=False
+    )
+    relationship_type: Mapped[RelationshipType] = mapped_column(
+        Enum(RelationshipType), nullable=False
+    )
+    crawl_job_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("crawl_jobs.id", ondelete="CASCADE"), nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow
+    )
+
+    source_entity: Mapped["Entity"] = relationship(
+        back_populates="source_relationships",
+        foreign_keys=[source_entity_id],
+    )
+    target_entity: Mapped["Entity"] = relationship(
+        back_populates="target_relationships",
+        foreign_keys=[target_entity_id],
+    )
+    crawl_job: Mapped["CrawlJob"] = relationship(back_populates="relationships")

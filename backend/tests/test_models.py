@@ -2,7 +2,7 @@ import pytest
 import pytest_asyncio
 from sqlalchemy import select
 
-from app.models import CrawlJob, JobStatus, Link, Page, User
+from app.models import CrawlJob, Entity, EntityType, JobStatus, Page, Relationship, RelationshipType, User
 
 
 @pytest.mark.asyncio
@@ -72,7 +72,7 @@ async def test_create_page(db_session):
 
 
 @pytest.mark.asyncio
-async def test_create_link(db_session):
+async def test_create_entity(db_session):
     user = User(email="user4@example.com", hashed_password="hashedpw")
     db_session.add(user)
     await db_session.commit()
@@ -83,25 +83,82 @@ async def test_create_link(db_session):
     await db_session.commit()
     await db_session.refresh(job)
 
-    source = Page(crawl_job_id=job.id, url="https://example.com", depth=0)
-    db_session.add(source)
+    page = Page(crawl_job_id=job.id, url="https://example.com", depth=0)
+    db_session.add(page)
     await db_session.commit()
-    await db_session.refresh(source)
+    await db_session.refresh(page)
 
-    link = Link(
+    entity = Entity(
+        page_id=page.id,
         crawl_job_id=job.id,
-        source_page_id=source.id,
-        target_url="https://example.com/about",
-        is_internal=True,
+        entity_type=EntityType.FEATURE,
+        name="Fast checkout",
+        text="Fast checkout with one-click payments",
+        confidence=0.85,
     )
-    db_session.add(link)
+    db_session.add(entity)
     await db_session.commit()
-    await db_session.refresh(link)
+    await db_session.refresh(entity)
 
-    assert link.id is not None
-    assert link.source_page_id == source.id
-    assert link.is_internal is True
-    assert link.is_broken is False
+    assert entity.id is not None
+    assert entity.page_id == page.id
+    assert entity.entity_type == EntityType.FEATURE
+    assert entity.name == "Fast checkout"
+    assert entity.confidence == 0.85
+
+
+@pytest.mark.asyncio
+async def test_create_relationship(db_session):
+    user = User(email="user5@example.com", hashed_password="hashedpw")
+    db_session.add(user)
+    await db_session.commit()
+    await db_session.refresh(user)
+
+    job = CrawlJob(user_id=user.id, url="https://example.com")
+    db_session.add(job)
+    await db_session.commit()
+    await db_session.refresh(job)
+
+    page = Page(crawl_job_id=job.id, url="https://example.com", depth=0)
+    db_session.add(page)
+    await db_session.commit()
+    await db_session.refresh(page)
+
+    entity1 = Entity(
+        page_id=page.id,
+        crawl_job_id=job.id,
+        entity_type=EntityType.FEATURE,
+        name="Online Payments",
+        text="Accept payments online",
+        confidence=0.9,
+    )
+    entity2 = Entity(
+        page_id=page.id,
+        crawl_job_id=job.id,
+        entity_type=EntityType.CTA,
+        name="Get Started",
+        text="Get Started Today",
+        confidence=0.85,
+    )
+    db_session.add_all([entity1, entity2])
+    await db_session.commit()
+    await db_session.refresh(entity1)
+    await db_session.refresh(entity2)
+
+    relationship = Relationship(
+        source_entity_id=entity2.id,
+        target_entity_id=entity1.id,
+        relationship_type=RelationshipType.SUPPORTS,
+        crawl_job_id=job.id,
+    )
+    db_session.add(relationship)
+    await db_session.commit()
+    await db_session.refresh(relationship)
+
+    assert relationship.id is not None
+    assert relationship.source_entity_id == entity2.id
+    assert relationship.target_entity_id == entity1.id
+    assert relationship.relationship_type == RelationshipType.SUPPORTS
 
 
 @pytest.mark.asyncio
